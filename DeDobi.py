@@ -1,0 +1,216 @@
+import uiautomator2 as u2
+import time
+import pandas as pd
+from datetime import datetime
+import re
+import os
+import sys
+import logging
+from tqdm import tqdm
+
+# ==========================================
+# Logging Configuration
+# ==========================================
+LOG_FILENAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scraper.log")
+logging.basicConfig(
+    filename=LOG_FILENAME,
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger(__name__)
+
+# ==========================================
+# Core Configuration Parameters
+# ==========================================
+APP_PACKAGE = "com.amosys.dedobi"
+CSV_FILENAME = "laundry_data_week.csv"
+
+INTERVAL_SECONDS = 60          # Capture interval in seconds
+REFRESH_INTERVAL_MINS = 10     # Refresh the shop page every 25 minutes
+
+# ==========================================
+# Testing vs Production Switch
+# ==========================================
+# For a 10-minute test, change TOTAL_STEPS to 10
+# For a full 24-hour run, keep TOTAL_STEPS at 1440 (24 hours * 60 minutes)
+TOTAL_STEPS = 500             
+
+def init_device():
+    """Initialize and connect to the Android device/emulator."""
+    try:
+        print("Initializing connection to the emulator...")
+        d = u2.connect()
+        print(f"✅ Successfully connected to device: {d.info.get('model', 'Unknown')}")
+        return d
+    except Exception as e:
+        print(f"❌ Connection failed. Ensure the emulator is running or check 'adb devices'. Error: {e}")
+        sys.exit(1)
+
+def ensure_app_foreground(d):
+    """Ensure the target App is running in the foreground and wake up the screen."""
+    if not d.info.get('screenOn'):
+        d.screen_on()
+        
+    current_app = d.app_current()
+    if current_app['package'] != APP_PACKAGE:
+        tqdm.write(f"⚠️ App is not in the foreground. Relaunching {APP_PACKAGE}...")
+        d.app_start(APP_PACKAGE)
+        time.sleep(5) # Give the App ample time to load
+
+def refresh_and_enter_shop(d):
+    """Navigate back to the list page and dynamically find/click the first branch's arrow icon, then scroll."""
+    tqdm.write("🔄 Refreshing the shop page to prevent stale data...")
+    
+    # 1. Attempt to press the back key to return to the list page
+    d.press("back")
+    time.sleep(3)
+        
+    # 2. Dynamically look for the first right-pointing arrow
+    tqdm.write("📡 Locking onto the target branch arrow...")
+    target_clicked = False
+    
+    # Iterate through all clickable View elements on the screen
+    for elem in d(clickable=True, className="android.view.View"):
+        info = elem.info
+        # If this element has no text/description and is on the right side (e.g., right bound > 900)
+        if not info.get('text') and not info.get('contentDescription'):
+            bounds = info.get('bounds', {})
+            if bounds.get('right', 0) > 900:
+                tqdm.write("🎯 Successfully locked onto the first branch arrow. Executing click!")
+                elem.click()
+                target_clicked = True
+                break # Exit loop immediately after clicking the first valid arrow
+                
+    if target_clicked:
+        time.sleep(4)  # Wait for the new page to load
+        
+        # 3. Swipe to reveal lazily loaded elements (Scroll down half screen)
+        tqdm.write("📜 Scrolling down to ensure all machines are visible...")
+        # d.swipe(start_x, start_y, end_x, end_y)
+        # Coordinates are relative (0.0 to 1.0). 
+        # Swipe from bottom-middle (0.7) to top-middle (0.3) to scroll the page down.
+        d.swipe(0.5, 0.7, 0.5, 0.3)
+        time.sleep(2)  # Wait for the swipe animation to settle
+        
+        return True
+    else:
+        tqdm.write("⚠️ Failed to find the arrow via underlying properties. Restarting App...")
+        d.app_start(APP_PACKAGE)
+        time.sleep(5)
+        return False
+
+def capture_data(d):
+    """Core data capture logic extracting Flutter Node Descriptions."""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ensure_app_foreground(d)
+    
+    data_records = []
+    # Find accessibility nodes containing "Kg"
+    machines = d(descriptionContains="Kg")
+    
+    if not machines.exists:
+        tqdm.write(f"[{timestamp}] ❌ Machine data not found. Still loading or page error...")
+        return 0
+
+    for i in range(len(machines)):
+        try:
+            desc_text = machines[i].info.get('contentDescription', '')
+            lines = [line.strip() for line in desc_text.split('\n') if line.strip()]
+            
+            if len(lines) >= 3:
+                machine_name = lines[0]
+                avail_match = re.search(r'\d+', lines[1])
+                inuse_match = re.search(r'\d+', lines[2])
+                
+                if avail_match and inuse_match:
+                    record = {
+                        "timestamp": timestamp,
+                        "machine_type": machine_name,
+                        "available": int(avail_match.group()),
+                        "in_use": int(inuse_match.group())
+                    }
+                    data_records.append(record)
+        except Exception as e:
+            continue
+
+    if data_records:
+        # Append to CSV in real-time to prevent data loss on crash
+        df = pd.DataFrame(data_records)
+        file_exists = os.path.isfile(CSV_FILENAME)
+        df.to_csv(CSV_FILENAME, mode='a', header=not file_exists, index=False)
+        return len(data_records)
+        
+    return 0
+
+def sleep_until(target_timestamp):
+    """Helper function: sleep precisely until the specified timestamp."""
+    now = time.time()
+    if target_timestamp > now:
+        time.sleep(target_timestamp - now)
+
+def main():
+    print("=" * 60)
+    print("🚀 De Dobi Laundry Data Collection Task Started")
+    print(f"📊 Target Output: {CSV_FILENAME}")
+    print(f"⏱️ Sampling Rate: Every {INTERVAL_SECONDS} seconds")
+    print(f"⏳ Total Steps  : {TOTAL_STEPS} (Refresh every {REFRESH_INTERVAL_MINS} mins)")
+    print("=" * 60)
+    
+    d = init_device()
+    
+    # Force launch the app to initialize
+    d.app_start(APP_PACKAGE)
+    time.sleep(5)
+    refresh_and_enter_shop(d)  # Ensure first capture is on the correct page with scrolling
+
+    refresh_step_trigger = (REFRESH_INTERVAL_MINS * 60) // INTERVAL_SECONDS
+
+    # 1. Record the absolute time baseline (Zero Hour)
+    base_time = time.time()
+    logger.info("Data collection loop started. Total steps: %d, interval: %ds", TOTAL_STEPS, INTERVAL_SECONDS)
+
+    with tqdm(total=TOTAL_STEPS, desc="Scraping Data", unit="step", dynamic_ncols=True) as pbar:
+        for step in range(1, TOTAL_STEPS + 1):
+            
+            # 2. Calculate the absolute target time for this step's capture
+            target_capture_time = base_time + (step - 1) * INTERVAL_SECONDS
+            
+            # Check if this step requires a page refresh
+            needs_refresh = (step > 1 and step % refresh_step_trigger == 0)
+            
+            if needs_refresh:
+                # If refresh is needed, start the refresh action 16 seconds early
+                # (16 seconds covers: back(3s) + find & click + load(4s) + swipe(2s) + buffer)
+                refresh_start_time = target_capture_time - 16
+                sleep_until(refresh_start_time)
+                refresh_and_enter_shop(d)
+            
+            # 3. Whether or not a refresh was performed, precisely align to the target time
+            sleep_until(target_capture_time)
+            
+            # 4. Execute capture — the timestamp will be highly accurate
+            records_saved = capture_data(d)
+            
+            if records_saved > 0:
+                pbar.set_postfix({"Status": "OK", "Machines": records_saved})
+                logger.info("Step %d/%d: captured %d records", step, TOTAL_STEPS, records_saved)
+            else:
+                pbar.set_postfix({"Status": "Failed", "Machines": 0})
+                logger.warning("Step %d/%d: no records captured", step, TOTAL_STEPS)
+            
+            pbar.update(1)
+
+    print("\n" + "=" * 60)
+    print(f"🎉 Data collection task successfully completed!")
+    print(f"📁 All data saved to: {os.path.abspath(CSV_FILENAME)}")
+    print("=" * 60)
+    logger.info("Data collection completed. Output: %s", os.path.abspath(CSV_FILENAME))
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n\n🛑 Manual interrupt signal (Ctrl+C) received. Task safely terminated.")
+        print("💾 CSV data up to this point has been saved.")
+        sys.exit(0)
