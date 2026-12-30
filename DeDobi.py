@@ -1,5 +1,6 @@
 import uiautomator2 as u2
 import time
+import math
 import pandas as pd
 from datetime import datetime
 import re
@@ -41,7 +42,7 @@ APP_PACKAGE = "com.amosys.dedobi"
 CSV_FILENAME = "laundry_data_week.csv"
 
 INTERVAL_SECONDS = 60          # Capture interval in seconds
-REFRESH_INTERVAL_MINS = 10     # Refresh the shop page every 25 minutes
+REFRESH_INTERVAL_MINS = 10     # Refresh the shop page every 10 minutes
 
 # ==========================================
 # Testing vs Production Switch
@@ -214,6 +215,10 @@ def sleep_until(target_timestamp):
         time.sleep(target_timestamp - now)
 
 def main():
+    if not isinstance(TOTAL_STEPS, int) or TOTAL_STEPS <= 0:
+        raise ValueError("TOTAL_STEPS must be a positive integer")
+    if any(not math.isfinite(t) or t <= 0 for t in (INTERVAL_SECONDS, REFRESH_INTERVAL_MINS)):
+        raise ValueError("Capture and refresh intervals must be positive and finite")
     print("=" * 60)
     print("🚀 De Dobi Laundry Data Collection Task Started")
     print(f"📊 Target Output: {CSV_FILENAME}")
@@ -228,7 +233,8 @@ def main():
     time.sleep(5)
     refresh_and_enter_shop(d)  # Ensure first capture is on the correct page with scrolling
 
-    refresh_step_trigger = (REFRESH_INTERVAL_MINS * 60) // INTERVAL_SECONDS
+    refresh_period = REFRESH_INTERVAL_MINS * 60
+    last_period = 0
 
     # 1. Record the absolute time baseline (Zero Hour)
     base_time = time.time()
@@ -238,12 +244,14 @@ def main():
         for step in range(1, TOTAL_STEPS + 1):
             
             # 2. Calculate the absolute target time for this step's capture
-            target_capture_time = base_time + (step - 1) * INTERVAL_SECONDS
+            elapsed = (step - 1) * INTERVAL_SECONDS
+            target_capture_time = base_time + elapsed
             
-            # Check if this step requires a page refresh
-            needs_refresh = (step > 1 and step % refresh_step_trigger == 0)
+            # Refresh for the first capture on or after each boundary, even for uneven intervals.
+            period = elapsed // refresh_period
             
-            if needs_refresh:
+            if period > last_period:
+                last_period = period
                 # If refresh is needed, start the refresh action 16 seconds early
                 # (16 seconds covers: back(3s) + find & click + load(4s) + swipe(2s) + buffer)
                 refresh_start_time = target_capture_time - 16

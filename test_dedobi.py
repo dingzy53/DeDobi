@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 android = sys.modules.get("uiautomator2")
 sys.modules["uiautomator2"] = Mock()
@@ -51,13 +51,53 @@ class Scraper(unittest.TestCase):
         self.csv = Path(tmp.name) / "data.csv"
         self.device = Device()
         self.clock = Mock()
-        config = patch.multiple(scraper, CSV_FILENAME=str(self.csv), time=self.clock, tqdm=Mock())
+        config = patch.multiple(scraper, CSV_FILENAME=str(self.csv), time=self.clock, tqdm=MagicMock())
         config.start()
         self.addCleanup(config.stop)
 
     def rows(self):
         with self.csv.open(encoding="utf-8", newline="") as f:
             return list(csv.reader(f))
+
+    def run_steps(self, interval, steps, refresh_mins=10, results=None):
+        now = 0
+        self.refreshes = []
+        self.captures = []
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+
+        def refresh(device):
+            self.refreshes.append(now)
+            return True
+
+        def capture(device):
+            self.captures.append(now)
+            return 1 if results is None else results.pop(0)
+
+        self.clock.time.side_effect = self.clock.monotonic.side_effect = lambda: now
+        self.clock.sleep.side_effect = sleep
+        with patch.multiple(scraper, INTERVAL_SECONDS=interval, TOTAL_STEPS=steps,
+                            REFRESH_INTERVAL_MINS=refresh_mins, init_device=Mock(return_value=self.device),
+                            refresh_and_enter_shop=refresh, capture_data=capture, logger=Mock()), \
+                patch("builtins.print"):
+            return scraper.main()
+
+    def test_refresh_uses_elapsed_intervals(self):
+        for interval, steps, times in [(60, 11, [0, 584]), (400, 4, [0, 784, 1184]),
+                                       (700, 3, [0, 684, 1384])]:
+            with self.subTest(interval=interval):
+                self.run_steps(interval, steps)
+                start = self.captures[0]
+                self.assertEqual([t - start for t in self.captures], [n * interval for n in range(steps)])
+                self.assertEqual([t - start for t in self.refreshes], times)
+
+    def test_invalid_schedule_stops_before_launch(self):
+        for config in [(0, 3), (-60, 3), (60, 0), (60, 3, 0)]:
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                self.run_steps(*config)
+        self.device.app_start.assert_not_called()
 
     def test_machine_names_cannot_start_a_spreadsheet_formula(self):
         self.device.machines = Nodes(Mock(info={"contentDescription": text + "\n2\n1"}) for text in [
