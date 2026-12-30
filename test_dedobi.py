@@ -195,8 +195,9 @@ class Scraper(unittest.TestCase):
         script = shutil.copy(scraper.__file__, self.csv.parent)
         device_api = Mock()
         device_api.connect.side_effect = KeyboardInterrupt
-        for encoding in ("utf-8", "cp1252"):
-            with self.subTest(encoding=encoding), io.TextIOWrapper(io.BytesIO(), encoding=encoding) as output:
+        for encoding, errors in (("utf-8", "strict"), ("cp1252", "strict"), ("ascii", "surrogateescape")):
+            with self.subTest(encoding=encoding), io.TextIOWrapper(
+                    io.BytesIO(), encoding=encoding, errors=errors) as output:
                 with patch.dict(sys.modules, {"uiautomator2": device_api}), patch("logging.basicConfig"), \
                         patch("sys.stdout", output), self.assertRaises(SystemExit) as exit_code:
                     runpy.run_path(script, run_name="__main__")
