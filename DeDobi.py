@@ -80,14 +80,15 @@ def refresh_and_enter_shop(d):
     # 2. Dynamically look for the first right-pointing arrow
     tqdm.write("📡 Locking onto the target branch arrow...")
     target_clicked = False
+    width = d.info.get('displayWidth') or d.window_size()[0]
     
     # Iterate through all clickable View elements on the screen
     for elem in d(packageName=APP_PACKAGE, clickable=True, className="android.view.View"):
         info = elem.info
-        # If this element has no text/description and is on the right side (e.g., right bound > 900)
+        # The arrow ends in the rightmost sixth of the display (900 px on a 1080 px screen).
         if not info.get('text') and not info.get('contentDescription'):
-            bounds = info.get('bounds', {})
-            if bounds.get('right', 0) > 900:
+            bounds = info.get('visibleBounds') or info.get('bounds') or {}
+            if width * 5 / 6 < bounds.get('right', 0) <= width:
                 if not in_foreground(d):
                     return False
                 tqdm.write("🎯 Successfully locked onto the first branch arrow. Executing click!")

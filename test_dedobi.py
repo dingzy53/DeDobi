@@ -73,6 +73,15 @@ class Scraper(unittest.TestCase):
         self.device.press.assert_not_called()
         self.device.arrow.click.assert_called_once()
 
+    def test_arrow_location_scales_with_the_display(self):
+        for width, right, clicked in [(720, 688, True), (1600, 980, False)]:
+            with self.subTest(width=width):
+                device = Device()
+                device.info["displayWidth"] = width
+                device.arrow.info["bounds"] = {"left": right - 55, "right": right}
+                self.assertEqual(scraper.refresh_and_enter_shop(device), clicked)
+                self.assertEqual(device.arrow.click.called, clicked)
+
     def test_refresh_in_the_app(self):
         self.assertTrue(scraper.refresh_and_enter_shop(self.device))
         self.device.press.assert_called_once_with("back")
