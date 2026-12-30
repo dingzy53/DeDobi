@@ -71,7 +71,7 @@ mamba activate android
 python DeDobi.py
 ```
 
-Data is appended to `laundry_data_week.csv` in real time (crash-safe). A progress bar is shown in the terminal.
+Each successful capture appends rows to `laundry_data_week.csv` in the working directory. A progress bar is shown in the terminal. An interrupted write can leave an incomplete last row. The scraper stops if an existing file has an unexpected header or lacks a final newline. Check the file before resuming.
 
 ### Configuration
 

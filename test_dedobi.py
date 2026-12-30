@@ -6,8 +6,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-with patch.dict(sys.modules, {"uiautomator2": Mock()}), patch("logging.basicConfig"):
-    import DeDobi as scraper
+android = sys.modules.get("uiautomator2")
+sys.modules["uiautomator2"] = Mock()
+try:
+    with patch("logging.basicConfig"):
+        import DeDobi as scraper
+finally:
+    if android is None:
+        del sys.modules["uiautomator2"]
+    else:
+        sys.modules["uiautomator2"] = android
 
 
 class Nodes(list):
@@ -47,6 +55,27 @@ class Scraper(unittest.TestCase):
         config = patch.multiple(scraper, CSV_FILENAME=str(self.csv), time=self.clock, tqdm=Mock())
         config.start()
         self.addCleanup(config.stop)
+
+    def rows(self):
+        with self.csv.open(encoding="utf-8", newline="") as f:
+            return list(csv.reader(f))
+
+    def test_append_to_empty_file_writes_one_header(self):
+        self.csv.touch()
+        for _ in range(2):
+            self.assertEqual(scraper.capture_data(self.device), 1)
+        header, first, second = self.rows()
+        self.assertEqual(header, ["timestamp", "machine_type", "available", "in_use"])
+        self.assertEqual(first[1:], ["Washer 14 Kg", "3", "1"])
+        self.assertEqual(first[1:], second[1:])
+
+    def test_bad_header_or_interrupted_last_line_is_not_appended_to(self):
+        for data in [b"other,columns\r\n", b"timestamp,machine_type,available,in_use\n2026-12-30,Was"]:
+            with self.subTest(data=data):
+                self.csv.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    scraper.capture_data(self.device)
+                self.assertEqual(self.csv.read_bytes(), data)
 
     def test_failed_relaunch_does_not_control_or_read_another_app(self):
         self.device.package = "other.app"

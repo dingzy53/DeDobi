@@ -152,10 +152,18 @@ def capture_data(d):
             continue
 
     if data_records:
-        # Append to CSV in real-time to prevent data loss on crash
         df = pd.DataFrame(data_records)
-        file_exists = os.path.isfile(CSV_FILENAME)
-        df.to_csv(CSV_FILENAME, mode='a', header=not file_exists, index=False)
+        with open(CSV_FILENAME, 'a+b') as output:
+            empty = output.tell() == 0
+            if not empty:
+                output.seek(0)
+                header = output.readline(256).rstrip(b'\r\n').removeprefix(b'\xef\xbb\xbf')
+                if header != ','.join(df.columns).encode('utf-8'):
+                    raise ValueError(f"Unexpected CSV header in {CSV_FILENAME}")
+                output.seek(-1, os.SEEK_END)
+                if output.read(1) != b'\n':
+                    raise ValueError(f"Check the unfinished last line in {CSV_FILENAME} before appending")
+            df.to_csv(output, header=empty, index=False)
         return len(data_records)
         
     return 0
