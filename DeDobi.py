@@ -290,6 +290,9 @@ def main():
 
 if __name__ == "__main__":
     try:
+        # Redirected Windows output can use a code page without the status icons.
+        if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+            sys.stdout.reconfigure(errors="replace")
         with open(LOG_FILENAME, "a", encoding="utf-8", opener=output_opener) as log:
             logging.basicConfig(
                 stream=log,

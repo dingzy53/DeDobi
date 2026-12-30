@@ -1,5 +1,6 @@
 """Offline checks with synthetic Android accessibility responses."""
 import csv
+import io
 import sys
 import tempfile
 import unittest
@@ -178,11 +179,14 @@ class Scraper(unittest.TestCase):
         script = shutil.copy(scraper.__file__, self.csv.parent)
         device_api = Mock()
         device_api.connect.side_effect = KeyboardInterrupt
-        with patch.dict(sys.modules, {"uiautomator2": device_api}), patch("logging.basicConfig"), \
-                patch("builtins.print") as output, self.assertRaises(SystemExit) as exit_code:
-            runpy.run_path(script, run_name="__main__")
-        self.assertEqual(exit_code.exception.code, 130)
-        self.assertNotIn("has been saved", str(output.call_args_list))
+        for encoding in ("utf-8", "cp1252"):
+            with self.subTest(encoding=encoding), io.TextIOWrapper(io.BytesIO(), encoding=encoding) as output:
+                with patch.dict(sys.modules, {"uiautomator2": device_api}), patch("logging.basicConfig"), \
+                        patch("sys.stdout", output), self.assertRaises(SystemExit) as exit_code:
+                    runpy.run_path(script, run_name="__main__")
+                self.assertEqual(exit_code.exception.code, 130)
+                output.flush()
+                self.assertNotIn(b"has been saved", output.buffer.getvalue())
 
     def test_linked_log_stops_before_connecting(self):
         import runpy
