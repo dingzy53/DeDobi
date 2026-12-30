@@ -47,36 +47,46 @@ def init_device():
         print(f"❌ Connection failed. Ensure the emulator is running or check 'adb devices'. Error: {e}")
         sys.exit(1)
 
+def in_foreground(d):
+    return (d.app_current() or {}).get('package') == APP_PACKAGE
+
 def ensure_app_foreground(d):
     """Ensure the target App is running in the foreground and wake up the screen."""
     if not d.info.get('screenOn'):
         d.screen_on()
         
-    current_app = d.app_current()
-    if current_app['package'] != APP_PACKAGE:
+    if not in_foreground(d):
         tqdm.write(f"⚠️ App is not in the foreground. Relaunching {APP_PACKAGE}...")
         d.app_start(APP_PACKAGE)
         time.sleep(5) # Give the App ample time to load
+        return in_foreground(d)
+    return True
 
 def refresh_and_enter_shop(d):
     """Navigate back to the list page and dynamically find/click the first branch's arrow icon, then scroll."""
     tqdm.write("🔄 Refreshing the shop page to prevent stale data...")
     
     # 1. Attempt to press the back key to return to the list page
+    if not ensure_app_foreground(d):
+        return False
     d.press("back")
     time.sleep(3)
+    if not in_foreground(d):
+        return False
         
     # 2. Dynamically look for the first right-pointing arrow
     tqdm.write("📡 Locking onto the target branch arrow...")
     target_clicked = False
     
     # Iterate through all clickable View elements on the screen
-    for elem in d(clickable=True, className="android.view.View"):
+    for elem in d(packageName=APP_PACKAGE, clickable=True, className="android.view.View"):
         info = elem.info
         # If this element has no text/description and is on the right side (e.g., right bound > 900)
         if not info.get('text') and not info.get('contentDescription'):
             bounds = info.get('bounds', {})
             if bounds.get('right', 0) > 900:
+                if not in_foreground(d):
+                    return False
                 tqdm.write("🎯 Successfully locked onto the first branch arrow. Executing click!")
                 elem.click()
                 target_clicked = True
@@ -90,6 +100,8 @@ def refresh_and_enter_shop(d):
         # d.swipe(start_x, start_y, end_x, end_y)
         # Coordinates are relative (0.0 to 1.0). 
         # Swipe from bottom-middle (0.7) to top-middle (0.3) to scroll the page down.
+        if not in_foreground(d):
+            return False
         d.swipe(0.5, 0.7, 0.5, 0.3)
         time.sleep(2)  # Wait for the swipe animation to settle
         
@@ -103,11 +115,12 @@ def refresh_and_enter_shop(d):
 def capture_data(d):
     """Core data capture logic extracting Flutter Node Descriptions."""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ensure_app_foreground(d)
+    if not ensure_app_foreground(d):
+        return 0
     
     data_records = []
     # Find accessibility nodes containing "Kg"
-    machines = d(descriptionContains="Kg")
+    machines = d(packageName=APP_PACKAGE, descriptionContains="Kg")
     
     if not machines.exists:
         tqdm.write(f"[{timestamp}] ❌ Machine data not found. Still loading or page error...")
