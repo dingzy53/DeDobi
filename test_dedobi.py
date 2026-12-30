@@ -66,6 +66,13 @@ class Scraper(unittest.TestCase):
         self.assertFalse(scraper.refresh_and_enter_shop(self.device))
         self.device.swipe.assert_not_called()
 
+    def test_starting_on_the_branch_list_does_not_back_out_of_the_app(self):
+        self.device.machines.clear()
+        self.device.press.side_effect = lambda key: setattr(self.device, "package", "launcher")
+        self.assertTrue(scraper.refresh_and_enter_shop(self.device))
+        self.device.press.assert_not_called()
+        self.device.arrow.click.assert_called_once()
+
     def test_refresh_in_the_app(self):
         self.assertTrue(scraper.refresh_and_enter_shop(self.device))
         self.device.press.assert_called_once_with("back")

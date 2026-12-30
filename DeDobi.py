@@ -66,11 +66,14 @@ def refresh_and_enter_shop(d):
     """Navigate back to the list page and dynamically find/click the first branch's arrow icon, then scroll."""
     tqdm.write("🔄 Refreshing the shop page to prevent stale data...")
     
-    # 1. Attempt to press the back key to return to the list page
+    # 1. Go back only from the machine page. A fresh launch can already be on the list.
     if not ensure_app_foreground(d):
         return False
-    d.press("back")
-    time.sleep(3)
+    if d(packageName=APP_PACKAGE, descriptionContains="Kg").exists:
+        if not in_foreground(d):
+            return False
+        d.press("back")
+        time.sleep(3)
     if not in_foreground(d):
         return False
         
