@@ -130,6 +130,33 @@ def refresh_and_enter_shop(d):
         time.sleep(5)
         return False
 
+def parse_machine(description):
+    """Read a machine name followed by two counts. Unlabelled counts use the original order."""
+    if not isinstance(description, str):
+        return None
+    lines = [line.strip() for line in description.splitlines() if line.strip()]
+    if len(lines) < 3 or 'Kg' not in lines[0]:
+        return None
+
+    counts = []
+    labels = []
+    for line in lines[1:3]:
+        numbers = re.findall(r'\d+', line)
+        if len(numbers) != 1 or re.search(r'[-−.]\d', line):
+            return None
+        counts.append(int(numbers[0]))
+        available = re.search(r'\bavailable\b', line, re.I)
+        in_use = re.search(r'\bin[\s-]*use\b', line, re.I)
+        if available and in_use:
+            return None
+        labels.append('available' if available else 'in_use' if in_use else None)
+
+    if labels[0] and labels[0] == labels[1]:
+        return None
+    if labels[0] == 'in_use' or labels[1] == 'available':
+        counts.reverse()
+    return lines[0], counts[0], counts[1]
+
 def capture_data(d):
     """Core data capture logic extracting Flutter Node Descriptions."""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -147,23 +174,18 @@ def capture_data(d):
     for i in range(len(machines)):
         try:
             desc_text = machines[i].info.get('contentDescription', '')
-            lines = [line.strip() for line in desc_text.split('\n') if line.strip()]
-            
-            if len(lines) >= 3:
-                machine_name = lines[0]
-                avail_match = re.search(r'\d+', lines[1])
-                inuse_match = re.search(r'\d+', lines[2])
-                
-                if avail_match and inuse_match:
-                    record = {
-                        "timestamp": timestamp,
-                        "machine_type": machine_name,
-                        "available": int(avail_match.group()),
-                        "in_use": int(inuse_match.group())
-                    }
-                    data_records.append(record)
-        except Exception as e:
+            machine = parse_machine(desc_text)
+        except Exception:
+            logger.warning("Machine node %d could not be read", i)
             continue
+        if machine:
+            name, available, in_use = machine
+            data_records.append({
+                "timestamp": timestamp,
+                "machine_type": name,
+                "available": available,
+                "in_use": in_use
+            })
 
     if data_records:
         df = pd.DataFrame(data_records)

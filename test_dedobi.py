@@ -59,6 +59,27 @@ class Scraper(unittest.TestCase):
         with self.csv.open(encoding="utf-8", newline="") as f:
             return list(csv.reader(f))
 
+    def test_count_labels_and_plain_numbers(self):
+        self.device.machines = Nodes(Mock(info={"contentDescription": text}) for text in [
+            "Dryer 21 Kg\nIn use: 8\nAvailable: 1",
+            "Washer 14 Kg\r\n0\r\n4",
+            "Dryer 14 Kg\n   6 Available\n\n0 In Use",
+        ])
+        self.assertEqual(scraper.capture_data(self.device), 3)
+        self.assertEqual([row[1:] for row in self.rows()[1:]], [
+            ["Dryer 21 Kg", "1", "8"], ["Washer 14 Kg", "0", "4"], ["Dryer 14 Kg", "6", "0"]
+        ])
+
+    def test_skip_unrelated_or_ambiguous_machine_descriptions(self):
+        self.device.machines = Nodes(Mock(info={"contentDescription": text}) for text in [
+            "Discounts\nWasher 14 Kg\nAvailable 2\nIn use 1",
+            "Washer 14 Kg\nAvailable: -2\nIn use: 4", "Washer 14 Kg\n2.5\n3",
+            "Dryer 21 Kg\nAvailable: 1\nAvailable: 2", "Washer 14 Kg\n3\n1 or 2",
+            None, "Dryer 21 Kg\nLoading",
+        ])
+        self.assertEqual(scraper.capture_data(self.device), 0)
+        self.assertFalse(self.csv.exists())
+
     def test_append_to_empty_file_writes_one_header(self):
         self.csv.touch()
         for _ in range(2):
