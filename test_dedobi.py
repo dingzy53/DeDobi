@@ -120,6 +120,16 @@ class Scraper(unittest.TestCase):
                 self.run_steps(*config)
         self.device.app_start.assert_not_called()
 
+    def test_timestamp_follows_foreground_recovery(self):
+        self.device.package = "other"
+        self.device.app_start.side_effect = lambda package: setattr(self.device, "package", package)
+        start = scraper.datetime(2026, 1, 1)
+        ready = scraper.datetime(2026, 1, 1, 0, 0, 5)
+        with patch.object(scraper, "datetime") as clock:
+            clock.now.side_effect = lambda: ready if self.clock.sleep.called else start
+            self.assertEqual(scraper.capture_data(self.device), 1)
+        self.assertEqual(self.rows()[1][0], "2026-01-01 00:00:05")
+
     def test_connected_device_model_uses_device_metadata(self):
         self.device.device_info = {"model": "Test phone"}
         with patch.object(scraper.u2, "connect", return_value=self.device), patch("builtins.print") as output:

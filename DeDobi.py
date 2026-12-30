@@ -164,9 +164,9 @@ def parse_machine(description):
 
 def capture_data(d):
     """Core data capture logic extracting Flutter Node Descriptions."""
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if not ensure_app_foreground(d):
         return 0
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     data_records = []
     # Find accessibility nodes containing "Kg"
