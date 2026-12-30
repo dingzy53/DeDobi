@@ -93,6 +93,12 @@ class Scraper(unittest.TestCase):
                 self.assertEqual([t - start for t in self.captures], [n * interval for n in range(steps)])
                 self.assertEqual([t - start for t in self.refreshes], times)
 
+    def test_wall_clock_correction_does_not_change_the_sleep(self):
+        self.clock.time.return_value = 500
+        self.clock.monotonic.return_value = 100
+        scraper.sleep_until(120)
+        self.clock.sleep.assert_called_once_with(20)
+
     def test_invalid_schedule_stops_before_launch(self):
         for config in [(0, 3), (-60, 3), (60, 0), (60, 3, 0)]:
             with self.subTest(config=config), self.assertRaises(ValueError):

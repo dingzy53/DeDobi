@@ -209,8 +209,8 @@ def capture_data(d):
     return 0
 
 def sleep_until(target_timestamp):
-    """Helper function: sleep precisely until the specified timestamp."""
-    now = time.time()
+    """Wait for a monotonic deadline, independent of the wall clock used for the CSV."""
+    now = time.monotonic()
     if target_timestamp > now:
         time.sleep(target_timestamp - now)
 
@@ -236,8 +236,8 @@ def main():
     refresh_period = REFRESH_INTERVAL_MINS * 60
     last_period = 0
 
-    # 1. Record the absolute time baseline (Zero Hour)
-    base_time = time.time()
+    # 1. Set the schedule independently of changes to the system clock.
+    base_time = time.monotonic()
     logger.info("Data collection loop started. Total steps: %d, interval: %ds", TOTAL_STEPS, INTERVAL_SECONDS)
 
     with tqdm(total=TOTAL_STEPS, desc="Scraping Data", unit="step", dynamic_ncols=True) as pbar:
