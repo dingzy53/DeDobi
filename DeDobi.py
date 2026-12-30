@@ -56,7 +56,8 @@ def init_device():
     try:
         print("Initializing connection to the emulator...")
         d = u2.connect()
-        print(f"✅ Successfully connected to device: {d.info.get('model', 'Unknown')}")
+        model = getattr(d, 'device_info', {}).get('model') or d.info.get('productName', 'Unknown')
+        print(f"✅ Successfully connected to device: {model}")
         return d
     except Exception as e:
         print(f"❌ Connection failed. Ensure the emulator is running or check 'adb devices'. Error: {e}")

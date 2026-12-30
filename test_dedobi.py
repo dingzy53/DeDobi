@@ -120,6 +120,12 @@ class Scraper(unittest.TestCase):
                 self.run_steps(*config)
         self.device.app_start.assert_not_called()
 
+    def test_connected_device_model_uses_device_metadata(self):
+        self.device.device_info = {"model": "Test phone"}
+        with patch.object(scraper.u2, "connect", return_value=self.device), patch("builtins.print") as output:
+            self.assertIs(scraper.init_device(), self.device)
+            self.assertIn("Test phone", str(output.call_args_list))
+
     def test_machine_names_cannot_start_a_spreadsheet_formula(self):
         self.device.machines = Nodes(Mock(info={"contentDescription": text + "\n2\n1"}) for text in [
             '  ="Dryer 21 Kg"', '+Washer 14 Kg', '＠Dryer 21 Kg', 'Washer, 14 Kg',
