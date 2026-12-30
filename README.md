@@ -73,6 +73,8 @@ python DeDobi.py
 
 Each successful capture appends rows to `laundry_data_week.csv` in the working directory. A progress bar is shown in the terminal. An interrupted write can leave an incomplete last row. The scraper stops if an existing file has an unexpected header or lacks a final newline. Check the file before resuming.
 
+The scraper retries navigation before the next sample if it could not enter the shop or found no usable rows. Exit status 0 means every sample saved at least one row. Missed samples give status 1 and a count in `scraper.log`. Ctrl+C gives status 130.
+
 ### Configuration
 
 Edit the top of `DeDobi.py` to adjust:

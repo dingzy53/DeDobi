@@ -84,6 +84,11 @@ class Scraper(unittest.TestCase):
                 patch("builtins.print"):
             return scraper.main()
 
+    def test_completion_status_counts_missed_samples(self):
+        self.assertEqual(self.run_steps(60, 2, results=[0, 0]), 1)
+        self.assertEqual(self.run_steps(60, 2, results=[3, 0]), 1)
+        self.assertEqual(self.run_steps(60, 2, results=[3, 2]), 0)
+
     def test_failed_navigation_does_not_sample_a_stale_page(self):
         self.run_steps(60, 3, entered=[False, True])
         self.assertEqual(len(self.refreshes), 2)
@@ -166,6 +171,18 @@ class Scraper(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), b"")
                 finally:
                     self.csv.unlink()
+
+    def test_interrupted_connection_does_not_report_a_saved_csv(self):
+        import runpy
+        import shutil
+        script = shutil.copy(scraper.__file__, self.csv.parent)
+        device_api = Mock()
+        device_api.connect.side_effect = KeyboardInterrupt
+        with patch.dict(sys.modules, {"uiautomator2": device_api}), patch("logging.basicConfig"), \
+                patch("builtins.print") as output, self.assertRaises(SystemExit) as exit_code:
+            runpy.run_path(script, run_name="__main__")
+        self.assertEqual(exit_code.exception.code, 130)
+        self.assertNotIn("has been saved", str(output.call_args_list))
 
     def test_linked_log_stops_before_connecting(self):
         import runpy

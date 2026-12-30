@@ -238,6 +238,7 @@ def main():
 
     # 1. Set the schedule independently of changes to the system clock.
     base_time = time.monotonic()
+    missed = 0
     logger.info("Data collection loop started. Total steps: %d, interval: %ds", TOTAL_STEPS, INTERVAL_SECONDS)
 
     with tqdm(total=TOTAL_STEPS, desc="Scraping Data", unit="step", dynamic_ncols=True) as pbar:
@@ -269,16 +270,23 @@ def main():
                 pbar.set_postfix({"Status": "OK", "Machines": records_saved})
                 logger.info("Step %d/%d: captured %d records", step, TOTAL_STEPS, records_saved)
             else:
+                missed += 1
                 pbar.set_postfix({"Status": "Failed", "Machines": 0})
                 logger.warning("Step %d/%d: no records captured", step, TOTAL_STEPS)
             
             pbar.update(1)
 
     print("\n" + "=" * 60)
-    print(f"🎉 Data collection task successfully completed!")
-    print(f"📁 All data saved to: {os.path.abspath(CSV_FILENAME)}")
+    if missed:
+        print(f"⚠️ Missed {missed} of {TOTAL_STEPS} captures. Check {LOG_FILENAME} for details.")
+        logger.warning("Missed %d of %d captures", missed, TOTAL_STEPS)
+    else:
+        print("🎉 Data collection task successfully completed!")
+    if missed < TOTAL_STEPS:
+        print(f"📁 Data saved to: {os.path.abspath(CSV_FILENAME)}")
+        logger.info("Output: %s", os.path.abspath(CSV_FILENAME))
     print("=" * 60)
-    logger.info("Data collection completed. Output: %s", os.path.abspath(CSV_FILENAME))
+    return 1 if missed else 0
 
 if __name__ == "__main__":
     try:
@@ -289,8 +297,7 @@ if __name__ == "__main__":
                 format="%(asctime)s [%(levelname)s] %(message)s",
                 datefmt="%Y-%m-%d %H:%M:%S",
             )
-            main()
+            sys.exit(main())
     except KeyboardInterrupt:
-        print("\n\n🛑 Manual interrupt signal (Ctrl+C) received. Task safely terminated.")
-        print("💾 CSV data up to this point has been saved.")
-        sys.exit(0)
+        print("\n\n🛑 Collection interrupted. Check the last CSV row before resuming.")
+        sys.exit(130)
