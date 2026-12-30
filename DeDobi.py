@@ -231,7 +231,7 @@ def main():
     # Force launch the app to initialize
     d.app_start(APP_PACKAGE)
     time.sleep(5)
-    refresh_and_enter_shop(d)  # Ensure first capture is on the correct page with scrolling
+    ready = refresh_and_enter_shop(d)
 
     refresh_period = REFRESH_INTERVAL_MINS * 60
     last_period = 0
@@ -250,19 +250,20 @@ def main():
             # Refresh for the first capture on or after each boundary, even for uneven intervals.
             period = elapsed // refresh_period
             
-            if period > last_period:
+            if period > last_period or (step > 1 and not ready):
                 last_period = period
                 # If refresh is needed, start the refresh action 16 seconds early
                 # (16 seconds covers: back(3s) + find & click + load(4s) + swipe(2s) + buffer)
                 refresh_start_time = target_capture_time - 16
                 sleep_until(refresh_start_time)
-                refresh_and_enter_shop(d)
+                ready = refresh_and_enter_shop(d)
             
             # 3. Whether or not a refresh was performed, precisely align to the target time
             sleep_until(target_capture_time)
             
-            # 4. Execute capture — the timestamp will be highly accurate
-            records_saved = capture_data(d)
+            # 4. Skip a failed refresh and retry navigation before the next sample.
+            records_saved = capture_data(d) if ready else 0
+            ready = records_saved > 0
             
             if records_saved > 0:
                 pbar.set_postfix({"Status": "OK", "Machines": records_saved})

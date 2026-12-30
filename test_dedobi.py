@@ -59,7 +59,7 @@ class Scraper(unittest.TestCase):
         with self.csv.open(encoding="utf-8", newline="") as f:
             return list(csv.reader(f))
 
-    def run_steps(self, interval, steps, refresh_mins=10, results=None):
+    def run_steps(self, interval, steps, refresh_mins=10, results=None, entered=None):
         now = 0
         self.refreshes = []
         self.captures = []
@@ -70,7 +70,7 @@ class Scraper(unittest.TestCase):
 
         def refresh(device):
             self.refreshes.append(now)
-            return True
+            return True if entered is None else entered.pop(0)
 
         def capture(device):
             self.captures.append(now)
@@ -83,6 +83,15 @@ class Scraper(unittest.TestCase):
                             refresh_and_enter_shop=refresh, capture_data=capture, logger=Mock()), \
                 patch("builtins.print"):
             return scraper.main()
+
+    def test_failed_navigation_does_not_sample_a_stale_page(self):
+        self.run_steps(60, 3, entered=[False, True])
+        self.assertEqual(len(self.refreshes), 2)
+        self.assertEqual(len(self.captures), 2)
+
+    def test_lost_machine_page_is_reopened_for_the_next_capture(self):
+        self.run_steps(60, 3, results=[1, 0, 1])
+        self.assertEqual(len(self.refreshes), 2)
 
     def test_refresh_uses_elapsed_intervals(self):
         for interval, steps, times in [(60, 11, [0, 584]), (400, 4, [0, 784, 1184]),
