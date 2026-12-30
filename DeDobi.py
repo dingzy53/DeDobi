@@ -137,6 +137,9 @@ def parse_machine(description):
     lines = [line.strip() for line in description.splitlines() if line.strip()]
     if len(lines) < 3 or 'Kg' not in lines[0]:
         return None
+    # Reject formula prefixes before exporting app-provided text for spreadsheet use.
+    if lines[0][0] in '=+-@＝＋－＠\ufeff':
+        return None
 
     counts = []
     labels = []

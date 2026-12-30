@@ -59,6 +59,13 @@ class Scraper(unittest.TestCase):
         with self.csv.open(encoding="utf-8", newline="") as f:
             return list(csv.reader(f))
 
+    def test_machine_names_cannot_start_a_spreadsheet_formula(self):
+        self.device.machines = Nodes(Mock(info={"contentDescription": text + "\n2\n1"}) for text in [
+            '  ="Dryer 21 Kg"', '+Washer 14 Kg', '＠Dryer 21 Kg', 'Washer, 14 Kg',
+        ])
+        self.assertEqual(scraper.capture_data(self.device), 1)
+        self.assertEqual(self.rows()[1][1], "Washer, 14 Kg")
+
     def test_count_labels_and_plain_numbers(self):
         self.device.machines = Nodes(Mock(info={"contentDescription": text}) for text in [
             "Dryer 21 Kg\nIn use: 8\nAvailable: 1",
