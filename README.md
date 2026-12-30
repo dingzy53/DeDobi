@@ -23,13 +23,12 @@ A separate `scraper.log` file is written alongside the script for progress track
 
 ## Environment Setup
 
-```bash
-# Install micromamba / mamba if not already present
-# Create the environment (one-time)
-mamba create -n android python=3.12 pandas tqdm uiautomator2 requests
+Use a shell with [Mamba](https://mamba.readthedocs.io/) or [Micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) available. If you installed only Micromamba, replace `mamba` with `micromamba` in every command. Install [uiautomator2](https://pypi.org/project/uiautomator2/) with pip inside the environment.
 
-# Activate
+```bash
+mamba create -n android -c conda-forge python=3.12 pandas tqdm pip
 mamba activate android
+python -m pip install uiautomator2
 ```
 
 ### Platform Notes
@@ -38,8 +37,6 @@ mamba activate android
 
 ```bash
 sudo pacman -S android-tools   # provides adb
-mamba create -n android python=3.12 pandas tqdm uiautomator2 requests
-mamba activate android
 ```
 
 #### Windows 11
@@ -47,23 +44,17 @@ mamba activate android
 1. Install [Android Studio](https://developer.android.com/studio) and set up a Pixel 9 emulator.
 2. Install [Miniforge](https://github.com/conda-forge/miniforge) (provides `mamba`).
 3. Ensure `adb` is on your PATH (comes with Android Studio SDK Platform-Tools).
-4. In a Miniforge prompt:
-   ```powershell
-   mamba create -n android python=3.12 pandas tqdm uiautomator2 requests
-   mamba activate android
-   ```
+4. Run the environment setup commands above in a Miniforge prompt.
 
 #### macOS
 
 ```bash
-brew install android-platform-tools   # provides adb
-mamba create -n android python=3.12 pandas tqdm uiautomator2 requests
-mamba activate android
+brew install --cask android-platform-tools   # provides adb
 ```
 
 ## Usage
 
-1. Start the Android emulator and open the **De Dobi** app.
+1. Start the Android emulator and open the **De Dobi** app. If `adb devices` lists multiple devices, set `ANDROID_SERIAL` to the emulator's serial in this terminal. Leave De Dobi in front. The scraper selects the first branch using an unlabelled control on the right, so check the selected shop after startup.
 2. Run the scraper:
 
 ```bash
@@ -86,3 +77,7 @@ Edit the top of `DeDobi.py` to adjust:
 | `TOTAL_STEPS`         | 500     | Total capture steps (~8.3 hrs at 60s)    |
 
 For a full 24-hour run, set `TOTAL_STEPS = 1440`.
+
+## Offline tests
+
+Run `python -m unittest -v` from the repository with Python 3.12, pandas and tqdm. The tests use synthetic accessibility responses, a fake clock and temporary CSV files. They do not require an Android device or uiautomator2.
