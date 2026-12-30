@@ -4,6 +4,7 @@ import pandas as pd
 from datetime import datetime
 import re
 import os
+import stat
 import sys
 import logging
 from tqdm import tqdm
@@ -12,13 +13,26 @@ from tqdm import tqdm
 # Logging Configuration
 # ==========================================
 LOG_FILENAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scraper.log")
-logging.basicConfig(
-    filename=LOG_FILENAME,
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
 logger = logging.getLogger(__name__)
+
+def output_opener(path, flags):
+    """Append only to regular files with a single name, including on platforms without O_NOFOLLOW."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+            raise OSError(f"Refusing linked or special output file: {path}")
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+            raise OSError(f"Refusing linked or special output file: {path}")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
 
 # ==========================================
 # Core Configuration Parameters
@@ -153,7 +167,7 @@ def capture_data(d):
 
     if data_records:
         df = pd.DataFrame(data_records)
-        with open(CSV_FILENAME, 'a+b') as output:
+        with open(CSV_FILENAME, 'a+b', opener=output_opener) as output:
             empty = output.tell() == 0
             if not empty:
                 output.seek(0)
@@ -234,7 +248,14 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        with open(LOG_FILENAME, "a", encoding="utf-8", opener=output_opener) as log:
+            logging.basicConfig(
+                stream=log,
+                level=logging.INFO,
+                format="%(asctime)s [%(levelname)s] %(message)s",
+                datefmt="%Y-%m-%d %H:%M:%S",
+            )
+            main()
     except KeyboardInterrupt:
         print("\n\n🛑 Manual interrupt signal (Ctrl+C) received. Task safely terminated.")
         print("💾 CSV data up to this point has been saved.")

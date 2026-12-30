@@ -9,8 +9,7 @@ from unittest.mock import Mock, patch
 android = sys.modules.get("uiautomator2")
 sys.modules["uiautomator2"] = Mock()
 try:
-    with patch("logging.basicConfig"):
-        import DeDobi as scraper
+    import DeDobi as scraper
 finally:
     if android is None:
         del sys.modules["uiautomator2"]
@@ -68,6 +67,37 @@ class Scraper(unittest.TestCase):
         self.assertEqual(header, ["timestamp", "machine_type", "available", "in_use"])
         self.assertEqual(first[1:], ["Washer 14 Kg", "3", "1"])
         self.assertEqual(first[1:], second[1:])
+
+    def test_linked_csv_leaves_the_target_untouched(self):
+        target = self.csv.with_name("keep")
+        target.touch()
+        for link in (self.csv.symlink_to, self.csv.hardlink_to):
+            with self.subTest(link=link.__name__):
+                try:
+                    link(target)
+                except OSError as exc:
+                    self.skipTest(str(exc))
+                try:
+                    with self.assertRaises(OSError):
+                        scraper.capture_data(self.device)
+                    self.assertEqual(target.read_bytes(), b"")
+                finally:
+                    self.csv.unlink()
+
+    def test_linked_log_stops_before_connecting(self):
+        import runpy
+        import shutil
+        folder = self.csv.parent
+        script = shutil.copy(scraper.__file__, folder)
+        try:
+            (folder / "scraper.log").symlink_to(self.csv)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        with patch.dict(sys.modules, {"uiautomator2": Mock()}) as modules:
+            with self.assertRaises(OSError):
+                runpy.run_path(script, run_name="__main__")
+            modules["uiautomator2"].connect.assert_not_called()
+        self.assertFalse(self.csv.exists())
 
     def test_bad_header_or_interrupted_last_line_is_not_appended_to(self):
         for data in [b"other,columns\r\n", b"timestamp,machine_type,available,in_use\n2026-12-30,Was"]:
